@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
@@ -22,6 +23,8 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import androidx.core.content.FileProvider;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -40,6 +43,8 @@ public class MainActivity extends Activity implements Voice.Callback {
 
     private static final int REQ_MIC = 10;
     private static final int REQ_TREE = 11;
+    private static final int REQ_PHOTO = 12;
+    private static final String KEY_PHOTO_URI = "photo_uri";
 
     private static final int BG = 0xFF101418;
     private static final int CARD = 0xFF1B2127;
@@ -226,6 +231,10 @@ public class MainActivity extends Activity implements Voice.Callback {
         manual.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         manual.setSingleLine(true);
         manualRow.addView(manual, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        Button photo = smallButton("Фото");
+        photo.setOnClickListener(v -> takePhoto());
+        manualRow.addView(photo);
 
         Button find = smallButton("Найти");
         find.setOnClickListener(v -> searchManual());
@@ -629,6 +638,63 @@ public class MainActivity extends Activity implements Voice.Callback {
         lastShownCode = "";
     }
 
+    // --------------------------------------------------------------------- фото
+
+    /** Снять шильдик камерой и распознать текст. */
+    private void takePhoto() {
+        try {
+            File dir = new File(getCacheDir(), "photo");
+            if (!dir.exists() && !dir.mkdirs()) {
+                hint.setText("не смог создать папку для фото");
+                return;
+            }
+            File file = new File(dir, "shildik.jpg");
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", file);
+            Storage.prefs(this).edit().putString(KEY_PHOTO_URI, uri.toString()).commit();
+            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (intent.resolveActivity(getPackageManager()) == null) {
+                hint.setText("Камера не найдена на телефоне");
+                return;
+            }
+            startActivityForResult(intent, REQ_PHOTO);
+        } catch (Exception e) {
+            hint.setText("Камера не открылась: " + e.getMessage());
+        }
+    }
+
+    private void runOcr(Uri uri) {
+        hint.setText("Читаю шильдик…");
+        progress.setVisibility(View.VISIBLE);
+        Ocr.recognize(this, uri, new Ocr.Callback() {
+            @Override
+            public void onText(String text) {
+                progress.setVisibility(View.GONE);
+                if (text == null || text.isEmpty()) {
+                    hint.setText("На фото не нашёл текст. Сфотографируй ближе, ровнее "
+                            + "и без бликов.");
+                    return;
+                }
+                hint.setText("Проверь распознанное и поправь, если нужно:");
+                manual.setText(text);
+                manual.setSelection(manual.getText().length());
+                if (mode == 1) {
+                    resolveByName(text);
+                } else {
+                    resolve(text, false);
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                progress.setVisibility(View.GONE);
+                hint.setText(message);
+            }
+        });
+    }
+
     // -------------------------------------------------------------------- папка
 
     private void pickFolder() {
@@ -647,6 +713,15 @@ public class MainActivity extends Activity implements Voice.Callback {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PHOTO) {
+            if (resultCode == RESULT_OK) {
+                String saved = Storage.prefs(this).getString(KEY_PHOTO_URI, "");
+                if (!saved.isEmpty()) {
+                    runOcr(Uri.parse(saved));
+                }
+            }
+            return;
+        }
         if (requestCode == REQ_TREE && resultCode == RESULT_OK && data != null) {
             Storage.saveTree(this, data);
             hint.setText("");
