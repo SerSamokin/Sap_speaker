@@ -12,9 +12,9 @@ android {
         release {
             if (keystorePath) {
                 storeFile file(keystorePath)
-                storePassword System.getenv('KEYSTORE_PASS') ?: 'sklad'
+                storePassword System.getenv('KEYSTORE_PASS') ?: 'sklad-app'
                 keyAlias System.getenv('KEY_ALIAS') ?: 'sklad'
-                keyPassword System.getenv('KEYSTORE_PASS') ?: 'sklad'
+                keyPassword System.getenv('KEYSTORE_PASS') ?: 'sklad-app'
             }
         }
     }

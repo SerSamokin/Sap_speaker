@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KEYSTORE_PATH: ${{ github.workspace }}/signing/keystore.p12
-      KEYSTORE_PASS: sklad
+      KEYSTORE_PASS: sklad-app
       KEY_ALIAS: sklad
     steps:
       - uses: actions/checkout@v4
