@@ -66,7 +66,6 @@ public class MainActivity extends Activity implements Voice.Callback {
     private TextView hint;
     private LinearLayout mode1;
     private LinearLayout resultsList;
-    private ScrollView resultsScroll;
     private Button modeNumber;
     private Button modeName;
     private int mode;
@@ -110,6 +109,13 @@ public class MainActivity extends Activity implements Voice.Callback {
         root.setBackgroundColor(BG);
         root.setPadding(pad, pad, pad, pad);
 
+        // Верх прокручивается, а «Слушать» и поле ввода закреплены внизу:
+        // при крупном системном шрифте иначе низ уезжает за экран.
+        ScrollView contentScroll = new ScrollView(this);
+        contentScroll.setFillViewport(true);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -118,7 +124,7 @@ public class MainActivity extends Activity implements Voice.Callback {
         Button folder = smallButton("Папка");
         folder.setOnClickListener(v -> pickFolder());
         top.addView(folder);
-        root.addView(top);
+        content.addView(top);
 
         LinearLayout modeRow = new LinearLayout(this);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -136,12 +142,12 @@ public class MainActivity extends Activity implements Voice.Callback {
         modeName.setTextSize(15);
         modeName.setOnClickListener(v -> setMode(1));
         modeRow.addView(modeName, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        root.addView(modeRow);
+        content.addView(modeRow);
 
         dataLine = text("", 12, MUTED, false);
         dataLine.setPadding(0, dp(2), 0, dp(10));
         dataLine.setOnClickListener(v -> loadInventory(true));
-        root.addView(dataLine);
+        content.addView(dataLine);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -183,22 +189,21 @@ public class MainActivity extends Activity implements Voice.Callback {
         breakdown = text("", 14, MUTED, false);
         mode1.addView(breakdown);
 
-        resultsScroll = new ScrollView(this);
-        resultsScroll.setVisibility(View.GONE);
         resultsList = new LinearLayout(this);
         resultsList.setOrientation(LinearLayout.VERTICAL);
-        resultsScroll.addView(resultsList);
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        card.addView(resultsScroll, scrollLp);
+        resultsList.setVisibility(View.GONE);
+        card.addView(resultsList);
 
         hint = text("", 13, WARN, false);
         hint.setPadding(0, dp(6), 0, 0);
         card.addView(hint);
 
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(card, cardLp);
+        content.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        contentScroll.addView(content);
+        root.addView(contentScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         progress = new ProgressBar(this);
         progress.setIndeterminate(true);
@@ -271,8 +276,8 @@ public class MainActivity extends Activity implements Voice.Callback {
     }
 
     private void styleListen(boolean listening) {
-        listenButton.setText(listening ? "СЛУШАЮ — нажми, чтобы остановить" : "СЛУШАТЬ");
-        listenButton.setTextSize(listening ? 16 : 20);
+        listenButton.setText(listening ? "СЛУШАЮ · стоп" : "СЛУШАТЬ");
+        listenButton.setTextSize(listening ? 18 : 20);
         listenButton.setBackgroundColor(listening ? ACCENT : 0xFF2A333C);
         listenButton.setTextColor(listening ? 0xFF06210F : TEXT);
     }
@@ -456,8 +461,8 @@ public class MainActivity extends Activity implements Voice.Callback {
         if (mode1 != null) {
             mode1.setVisibility(byNumber ? View.VISIBLE : View.GONE);
         }
-        if (resultsScroll != null) {
-            resultsScroll.setVisibility(byNumber ? View.GONE : View.VISIBLE);
+        if (resultsList != null) {
+            resultsList.setVisibility(byNumber ? View.GONE : View.VISIBLE);
         }
         if (modeNumber != null && modeName != null) {
             modeNumber.setBackgroundColor(byNumber ? ACCENT : 0xFF2A333C);
