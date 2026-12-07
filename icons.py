@@ -16,7 +16,7 @@ def write_png(path, width, height, rows):
 
     def chunk(tag, data):
         return (struct.pack(">I", len(data)) + tag + data
-                + struct.pack(">I", zlib.crc32(tag) & 0xFFFFFFFF))
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
 
     with open(path, "wb") as fh:
         fh.write(b"\x89PNG\r\n\x1a\n")
