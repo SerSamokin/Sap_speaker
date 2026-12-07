@@ -20,6 +20,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -58,6 +59,12 @@ public class MainActivity extends Activity implements Voice.Callback {
     private TextView breakdown;
     private TextView dataLine;
     private TextView hint;
+    private LinearLayout mode1;
+    private LinearLayout resultsList;
+    private ScrollView resultsScroll;
+    private Button modeNumber;
+    private Button modeName;
+    private int mode;
     private Button listenButton;
     private ProgressBar progress;
     private EditText manual;
@@ -75,6 +82,7 @@ public class MainActivity extends Activity implements Voice.Callback {
         setContentView(buildUi());
 
         voice = new Voice(this, this);
+        setMode(0);
 
         if (!Voice.available(this)) {
             hint.setText("На телефоне нет системного распознавания речи (Google). "
@@ -107,6 +115,24 @@ public class MainActivity extends Activity implements Voice.Callback {
         top.addView(folder);
         root.addView(top);
 
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        modeRow.setPadding(0, dp(10), 0, 0);
+        modeNumber = new Button(this);
+        modeNumber.setText("По номеру");
+        modeNumber.setAllCaps(false);
+        modeNumber.setTextSize(15);
+        modeNumber.setOnClickListener(v -> setMode(0));
+        modeRow.addView(modeNumber, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        modeName = new Button(this);
+        modeName.setText("По названию");
+        modeName.setAllCaps(false);
+        modeName.setTextSize(15);
+        modeName.setOnClickListener(v -> setMode(1));
+        modeRow.addView(modeName, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        root.addView(modeRow);
+
         dataLine = text("", 12, MUTED, false);
         dataLine.setPadding(0, dp(2), 0, dp(10));
         dataLine.setOnClickListener(v -> loadInventory(true));
@@ -122,9 +148,13 @@ public class MainActivity extends Activity implements Voice.Callback {
         heard.setMinHeight(dp(22));
         card.addView(heard);
 
+        mode1 = new LinearLayout(this);
+        mode1.setOrientation(LinearLayout.VERTICAL);
+        card.addView(mode1);
+
         code = text("—", 26, TEXT, true);
         code.setPadding(0, dp(6), 0, 0);
-        card.addView(code);
+        mode1.addView(code);
 
         LinearLayout qtyRow = new LinearLayout(this);
         qtyRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -139,14 +169,23 @@ public class MainActivity extends Activity implements Voice.Callback {
         unit = text("", 26, MUTED, true);
         unit.setPadding(dp(10), 0, 0, dp(14));
         qtyRow.addView(unit);
-        card.addView(qtyRow);
+        mode1.addView(qtyRow);
 
         place = text("", 24, TEXT, true);
         place.setPadding(0, dp(2), 0, dp(8));
-        card.addView(place);
+        mode1.addView(place);
 
         breakdown = text("", 14, MUTED, false);
-        card.addView(breakdown);
+        mode1.addView(breakdown);
+
+        resultsScroll = new ScrollView(this);
+        resultsScroll.setVisibility(View.GONE);
+        resultsList = new LinearLayout(this);
+        resultsList.setOrientation(LinearLayout.VERTICAL);
+        resultsScroll.addView(resultsList);
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        card.addView(resultsScroll, scrollLp);
 
         hint = text("", 13, WARN, false);
         hint.setPadding(0, dp(6), 0, 0);
@@ -357,14 +396,20 @@ public class MainActivity extends Activity implements Voice.Callback {
     public void onPartial(String text) {
         heard.setText("слышу: " + text);
         heard.setTextColor(MUTED);
-        resolve(text, true);
+        if (mode == 0) {
+            resolve(text, true);
+        }
     }
 
     @Override
     public void onFinal(String text) {
         heard.setText("слышу: " + text);
         heard.setTextColor(TEXT);
-        resolve(text, false);
+        if (mode == 0) {
+            resolve(text, false);
+        } else {
+            resolveByName(text);
+        }
     }
 
     @Override
@@ -386,7 +431,105 @@ public class MainActivity extends Activity implements Voice.Callback {
             return;
         }
         hint.setText("");
-        resolve(text, false);
+        if (mode == 0) {
+            resolve(text, false);
+        } else {
+            resolveByName(text);
+        }
+    }
+
+    // ------------------------------------------------------- режим «по названию»
+
+    /** Переключение режима: по номеру / по названию материала. */
+    private void setMode(int m) {
+        mode = m;
+        boolean byNumber = m == 0;
+        if (mode1 != null) {
+            mode1.setVisibility(byNumber ? View.VISIBLE : View.GONE);
+        }
+        if (resultsScroll != null) {
+            resultsScroll.setVisibility(byNumber ? View.GONE : View.VISIBLE);
+        }
+        if (modeNumber != null && modeName != null) {
+            modeNumber.setBackgroundColor(byNumber ? ACCENT : 0xFF2A333C);
+            modeNumber.setTextColor(byNumber ? 0xFF06210F : TEXT);
+            modeName.setBackgroundColor(byNumber ? 0xFF2A333C : ACCENT);
+            modeName.setTextColor(byNumber ? TEXT : 0xFF06210F);
+        }
+        if (heard != null) {
+            heard.setText(byNumber ? "" : "назови или впиши название с шильдика");
+        }
+        if (hint != null) {
+            hint.setText("");
+        }
+        if (manual != null) {
+            manual.setHint(byNumber ? "или ввести вручную: SR12345"
+                    : "или ввести: подшипник 6205");
+        }
+        if (resultsList != null) {
+            resultsList.removeAllViews();
+        }
+    }
+
+    /** Поиск по названию материала: все слова запроса должны встретиться. */
+    private void resolveByName(String text) {
+        if (inventory == null) {
+            hint.setText("Таблица ещё не загружена");
+            return;
+        }
+        List<Inventory.Item> found = inventory.findByName(text);
+        resultsList.removeAllViews();
+        if (found.isEmpty()) {
+            resultsList.addView(rowText("Ничего не нашлось по: «" + text.trim() + "»",
+                    16, BAD, true));
+            resultsList.addView(rowText("Попробуй меньше слов или другое написание "
+                    + "(например, только артикул).", 13, MUTED, false));
+            return;
+        }
+        resultsList.addView(rowText("Найдено: " + found.size(), 14, MUTED, false));
+        for (Inventory.Item it : found) {
+            resultsList.addView(resultRow(it));
+        }
+    }
+
+    private TextView rowText(String s, int sp, int color, boolean bold) {
+        TextView t = text(s, sp, color, bold);
+        t.setPadding(0, dp(8), 0, dp(4));
+        return t;
+    }
+
+    /** Строка результата: название, количество, место хранения. */
+    private View resultRow(Inventory.Item it) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF222A31);
+        int p = dp(10);
+        box.setPadding(p, dp(8), p, dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        box.setLayoutParams(lp);
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        String name = it.name == null || it.name.isEmpty() ? it.code : it.name;
+        TextView nameView = text(name, 16, TEXT, false);
+        nameView.setMaxLines(2);
+        topRow.addView(nameView, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView qtyView = text(Inventory.formatQty(it.qty), 26, ACCENT, true);
+        topRow.addView(qtyView);
+        TextView unitView = text(" шт", 13, MUTED, true);
+        topRow.addView(unitView);
+        box.addView(topRow);
+
+        TextView where = text(Inventory.locationText(it.bin) + "  ·  " + it.code,
+                13, MUTED, false);
+        where.setPadding(0, dp(4), 0, 0);
+        box.addView(where);
+        return box;
     }
 
     /** Найти номер в таблице и показать результат. */

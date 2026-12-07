@@ -498,6 +498,65 @@ public final class Inventory {
         return sb.toString();
     }
 
+    /** Стоп-слова, которые не помогают искать название. */
+    private static final java.util.Set<String> STOP = new java.util.HashSet<>(java.util.Arrays.asList(
+            "на", "и", "с", "для", "по", "в", "из", "от", "до", "шт", "штук", "штуки",
+            "найди", "найти", "сколько", "пожалуйста", "это", "там", "тут", "вот"));
+
+    /** Нормализованные слова запроса/названия: нижний регистр, ё→е, без пунктуации. */
+    static List<String> tokens(String s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) {
+            return out;
+        }
+        String t = s.toLowerCase(Locale.ROOT).replace('ё', 'е')
+                .replaceAll("[^\\p{L}\\p{Nd}]+", " ");
+        for (String w : t.split(" ")) {
+            if (w.length() >= 2 && !STOP.contains(w) && !out.contains(w)) {
+                out.add(w);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Поиск по названию материала: все слова запроса должны встретиться
+     * в названии (подстрокой — так «6205» находится в «подшипник 6205 2RS»).
+     */
+    public List<Item> findByName(String query) {
+        List<String> want = tokens(query);
+        List<Item> found = new ArrayList<>();
+        if (want.isEmpty()) {
+            return found;
+        }
+        for (Item it : items) {
+            String hay = (it.name + " " + it.code).toLowerCase(Locale.ROOT).replace('ё', 'е');
+            boolean all = true;
+            for (String w : want) {
+                if (!hay.contains(w)) {
+                    all = false;
+                    break;
+                }
+            }
+            if (all) {
+                found.add(it);
+            }
+        }
+        found = merge(found);
+        // Короче название — точнее совпадение; при равенстве — по номеру.
+        found.sort((a, b) -> {
+            int byLen = Integer.compare(a.name.length(), b.name.length());
+            if (byLen != 0) {
+                return byLen;
+            }
+            return a.code.compareTo(b.code);
+        });
+        if (found.size() > 60) {
+            found = new ArrayList<>(found.subList(0, 60));
+        }
+        return found;
+    }
+
     /** Человеческое число: 96 → «96», 96.5 → «96,5». */
     public static String formatQty(double qty) {
         if (qty == Math.rint(qty)) {
