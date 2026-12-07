@@ -278,7 +278,7 @@ public final class Inventory {
     private static int findQtyColumn(List<List<String>> rows, int sample, int cols, int codeCol) {
         // 1. По заголовку: сначала точные слова, потом «шт» (иначе «штрихкод»
         //    выигрывает у настоящей колонки количества).
-        Pattern exact = Pattern.compile("(?i)колич|кол-во|кол\.|кол\s|qty|остат|налич");
+        Pattern exact = Pattern.compile("(?i)колич|кол-во|кол\\.|кол\\s|qty|остат|налич");
         Pattern loose = Pattern.compile("(?i)шт");
         for (Pattern head : new Pattern[]{exact, loose}) {
             for (int r = 0; r < Math.min(sample, 30); r++) {
