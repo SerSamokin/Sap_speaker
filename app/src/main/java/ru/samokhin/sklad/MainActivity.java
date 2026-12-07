@@ -512,7 +512,11 @@ public class MainActivity extends Activity implements Voice.Callback {
         return t;
     }
 
-    /** Строка результата: название, количество, место хранения. */
+    /**
+     * Строка результата: название, количество, место — в столбик.
+     * Горизонтальная пара «имя + число» с weight ломает измерение высоты,
+     * когда имя переносится на вторую строку: текст наезжает на строку места.
+     */
     private View resultRow(Inventory.Item it) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -525,23 +529,26 @@ public class MainActivity extends Activity implements Voice.Callback {
         lp.topMargin = dp(6);
         box.setLayoutParams(lp);
 
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
         String name = it.name == null || it.name.isEmpty() ? it.code : it.name;
         TextView nameView = text(name, 16, TEXT, false);
-        nameView.setMaxLines(2);
-        topRow.addView(nameView, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        nameView.setMaxLines(3);
+        nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        box.addView(nameView);
 
-        TextView qtyView = text(Inventory.formatQty(it.qty), 26, ACCENT, true);
-        topRow.addView(qtyView);
-        TextView unitView = text(" шт", 13, MUTED, true);
-        topRow.addView(unitView);
-        box.addView(topRow);
+        LinearLayout qtyRow = new LinearLayout(this);
+        qtyRow.setOrientation(LinearLayout.HORIZONTAL);
+        qtyRow.setGravity(Gravity.BOTTOM);
+        qtyRow.setPadding(0, dp(4), 0, 0);
+        TextView qtyView = text(Inventory.formatQty(it.qty), 28, ACCENT, true);
+        qtyView.setIncludeFontPadding(false);
+        qtyRow.addView(qtyView);
+        TextView unitView = text(" шт", 14, MUTED, true);
+        qtyRow.addView(unitView);
+        box.addView(qtyRow);
 
         TextView where = text(Inventory.locationText(it.bin) + "  ·  " + it.code,
                 13, MUTED, false);
-        where.setPadding(0, dp(4), 0, 0);
+        where.setPadding(0, dp(2), 0, 0);
         box.addView(where);
         return box;
     }
