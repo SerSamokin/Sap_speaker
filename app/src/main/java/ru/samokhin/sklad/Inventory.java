@@ -30,15 +30,20 @@ public final class Inventory {
         public final String prefix;    // SR
         public final String digits;    // 12345
         public final double qty;
-        public final String sheet;     // номер ящика (вкладка)
-        public final int row;          // строка в листе (1-based, для диагностики)
+        public final String sheet;     // вкладка файла
+        public final String name;      // имя материала
+        public final String bin;       // ящик: последние 4 символа имени материала
+        public final int row;          // строка в листе (1-based)
 
-        Item(String code, String prefix, String digits, double qty, String sheet, int row) {
+        Item(String code, String prefix, String digits, double qty, String sheet,
+             String name, String bin, int row) {
             this.code = code;
             this.prefix = prefix;
             this.digits = digits;
             this.qty = qty;
             this.sheet = sheet;
+            this.name = name;
+            this.bin = bin;
             this.row = row;
         }
     }
@@ -140,6 +145,7 @@ public final class Inventory {
         }
 
         int qtyCol = findQtyColumn(rows, sample, cols, codeCol);
+        int nameCol = findNameColumn(rows, sample, cols, codeCol, qtyCol);
 
         // Строка шапки: до первой строки с номером — не данные.
         int firstData = 0;
@@ -182,9 +188,91 @@ public final class Inventory {
             if (!hasQty) {
                 continue;
             }
-            items.add(new Item(code[0], code[1], code[2], qty, sheet.name, r + 1));
+            String name = nameCol >= 0 && nameCol < row.size()
+                    ? Xlsx.clean(row.get(nameCol)) : "";
+            String bin = extractBin(name);
+            items.add(new Item(code[0], code[1], code[2], qty, sheet.name,
+                    name, bin, r + 1));
         }
         return true;
+    }
+
+    /**
+     * Колонка имени материала: по заголовку («наименование», «материал», ...),
+     * иначе — самая «текстовая» колонка с длинными значениями.
+     */
+    private static int findNameColumn(List<List<String>> rows, int sample, int cols,
+                                      int codeCol, int qtyCol) {
+        Pattern head = Pattern.compile(
+                "(?i)наимен|материал|описан|назван|name|text|текст|позиц");
+        for (int r = 0; r < Math.min(sample, 30); r++) {
+            List<String> row = rows.get(r);
+            for (int c = 0; c < row.size() && c < cols; c++) {
+                if (c == codeCol || c == qtyCol) {
+                    continue;
+                }
+                String v = Xlsx.clean(row.get(c));
+                if (v.isEmpty() || v.length() > 40 || parseCode(v) != null) {
+                    continue;
+                }
+                if (head.matcher(v).find()) {
+                    return c;
+                }
+            }
+        }
+        // Без заголовка: колонка, где значения длинные и не числа.
+        int bestCol = -1;
+        double bestScore = 0;
+        for (int c = 0; c < cols; c++) {
+            if (c == codeCol || c == qtyCol) {
+                continue;
+            }
+            int filled = 0;
+            int textual = 0;
+            int totalLen = 0;
+            for (int r = 0; r < sample; r++) {
+                List<String> row = rows.get(r);
+                String v = c < row.size() ? Xlsx.clean(row.get(c)) : "";
+                if (v.isEmpty() || Xlsx.isNumber(v) || parseCode(v) != null) {
+                    continue;
+                }
+                filled++;
+                totalLen += v.length();
+                if (v.length() >= 5) {
+                    textual++;
+                }
+            }
+            if (filled < 3) {
+                continue;
+            }
+            double avg = totalLen / (double) filled;
+            double score = textual / (double) filled + Math.min(avg, 30) / 60.0;
+            if (avg >= 6 && score > bestScore) {
+                bestScore = score;
+                bestCol = c;
+            }
+        }
+        return bestCol;
+    }
+
+    /**
+     * Место хранения зашито в имени материала последними четырьмя символами:
+     * «кабель ВВГ 3х2.5 1B4» → «1B4», где 1 — стеллаж, B — полка, 4 — ящик.
+     */
+    static String extractBin(String name) {
+        if (name == null) {
+            return "";
+        }
+        String s = name.replace('\u00A0', ' ').trim();
+        if (s.isEmpty()) {
+            return "";
+        }
+        int len = s.length();
+        int from = Math.max(0, len - 4);
+        String tail = s.substring(from).trim();
+        // «... 01B4»: если последние четыре символа начинаются с пробела,
+        // остаётся трёхзначный код — это и есть ящик.
+        return tail.toUpperCase(Locale.ROOT);
     }
 
     private static int findQtyColumn(List<List<String>> rows, int sample, int cols, int codeCol) {
@@ -318,13 +406,14 @@ public final class Inventory {
     private static List<Item> merge(List<Item> in) {
         Map<String, Item> byKey = new LinkedHashMap<>();
         for (Item it : in) {
-            String key = it.code + "|" + it.sheet;
+            String key = it.code + "|" + it.bin + "|" + it.sheet;
             Item prev = byKey.get(key);
             if (prev == null) {
-                byKey.put(key, new Item(it.code, it.prefix, it.digits, it.qty, it.sheet, it.row));
+                byKey.put(key, it);
             } else {
                 byKey.put(key, new Item(prev.code, prev.prefix, prev.digits,
-                        prev.qty + it.qty, prev.sheet, Math.min(prev.row, it.row)));
+                        prev.qty + it.qty, prev.sheet, prev.name, prev.bin,
+                        Math.min(prev.row, it.row)));
             }
         }
         return new ArrayList<>(byKey.values());
@@ -382,6 +471,31 @@ public final class Inventory {
             }
         }
         return diff + (la - i) + (lb - j) <= 1;
+    }
+
+    /**
+     * «1B4» → «Стеллаж 1 · Полка B · Ящик 4».
+     *
+     * Последние два символа кода — полка и ящик, всё, что левее — стеллаж
+     * (чтобы «01B4» читалось как стеллаж 01, а не 0).
+     */
+    public static String locationText(String code) {
+        if (code == null || code.trim().isEmpty()) {
+            return "место не указано";
+        }
+        String c = code.trim().toUpperCase(Locale.ROOT);
+        if (c.length() < 2) {
+            return "ящик " + c;
+        }
+        char shelf = c.charAt(c.length() - 1);
+        char polka = c.charAt(c.length() - 2);
+        String stelez = c.substring(0, c.length() - 2);
+        StringBuilder sb = new StringBuilder();
+        if (!stelez.isEmpty()) {
+            sb.append("Стеллаж ").append(stelez).append("  ·  ");
+        }
+        sb.append("Полка ").append(polka).append("  ·  Ящик ").append(shelf);
+        return sb.toString();
     }
 
     /** Человеческое число: 96 → «96», 96.5 → «96,5». */

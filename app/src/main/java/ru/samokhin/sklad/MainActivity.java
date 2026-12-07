@@ -54,6 +54,7 @@ public class MainActivity extends Activity implements Voice.Callback {
     private TextView code;
     private TextView qty;
     private TextView unit;
+    private TextView place;
     private TextView breakdown;
     private TextView dataLine;
     private TextView hint;
@@ -139,6 +140,10 @@ public class MainActivity extends Activity implements Voice.Callback {
         unit.setPadding(dp(10), 0, 0, dp(14));
         qtyRow.addView(unit);
         card.addView(qtyRow);
+
+        place = text("", 24, TEXT, true);
+        place.setPadding(0, dp(2), 0, dp(8));
+        card.addView(place);
 
         breakdown = text("", 14, MUTED, false);
         card.addView(breakdown);
@@ -433,23 +438,40 @@ public class MainActivity extends Activity implements Voice.Callback {
         qty.setTextColor(partial ? 0xFFB8C4CF : ACCENT);
         unit.setText("шт");
 
+        java.util.Set<String> bins = new java.util.LinkedHashSet<>();
+        for (Inventory.Item it : hit.items) {
+            bins.add(it.bin == null ? "" : it.bin);
+        }
         StringBuilder sb = new StringBuilder();
-        if (hit.items.size() > 1) {
-            for (Inventory.Item it : hit.items) {
-                if (sb.length() > 0) {
-                    sb.append("  ·  ");
-                }
-                sb.append("ящик ").append(it.sheet).append(": ")
-                        .append(Inventory.formatQty(it.qty));
+        if (bins.size() == 1) {
+            place.setText(Inventory.locationText(bins.iterator().next()));
+            place.setTextColor(ACCENT);
+            if (hit.items.size() > 1) {
+                // Одна позиция в нескольких строках одной вкладки — просто сумма.
+                sb.append("строк: ").append(hit.items.size());
             }
         } else {
-            sb.append("ящик ").append(hit.items.get(0).sheet);
+            place.setText("Разные места хранения");
+            place.setTextColor(WARN);
+            for (Inventory.Item it : hit.items) {
+                if (sb.length() > 0) {
+                    sb.append("\n");
+                }
+                sb.append(Inventory.locationText(it.bin)).append(": ")
+                        .append(Inventory.formatQty(it.qty));
+            }
         }
         for (String note : hit.notes) {
-            sb.append("\n").append(note);
+            if (sb.length() > 0) {
+                sb.append("\n");
+            }
+            sb.append(note);
         }
         if (!q.notes.isEmpty()) {
-            sb.append("\n").append(String.join("; ", q.notes));
+            if (sb.length() > 0) {
+                sb.append("\n");
+            }
+            sb.append(String.join("; ", q.notes));
         }
         breakdown.setText(sb.toString());
     }
@@ -459,6 +481,7 @@ public class MainActivity extends Activity implements Voice.Callback {
         code.setTextColor(BAD);
         qty.setText("");
         unit.setText("");
+        place.setText("");
         breakdown.setText(prefix.isEmpty() ? "" : "префикс: " + prefix);
         lastShownCode = "";
     }
