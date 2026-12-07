@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ru.samokhin.sklad'
+    compileSdk 34
+
+    def keystorePath = System.getenv('KEYSTORE_PATH')
+
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEYSTORE_PASS') ?: 'sklad'
+                keyAlias System.getenv('KEY_ALIAS') ?: 'sklad'
+                keyPassword System.getenv('KEYSTORE_PASS') ?: 'sklad'
+            }
+        }
+    }
+
+    defaultConfig {
+        applicationId 'ru.samokhin.sklad'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePath) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
